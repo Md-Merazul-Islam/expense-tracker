@@ -2,10 +2,11 @@
 
 :root {
   --bg-primary: #ffffff;
-  --bg-secondary: #f9fafb;
+  --bg-secondary: lab(94.15% 0.36 -0.97);
   --text-primary: #1e293b;
   --text-secondary: #64748b;
   --text-white: #ffffff;
+  --text-green: #10b981;
   --accent-primary: #a7d397;
   --accent-primary: #172133;
   --accent-red: #fca5a5;
@@ -78,6 +79,16 @@ body {
   color: var(--text-secondary);
   cursor: pointer;
 }
+.avatar-button {
+  border: none;
+  padding: 0;
+  overflow: hidden;
+}
+.avatar-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 
 .welcome-text {
   font-size: 0.875rem;
@@ -90,7 +101,7 @@ body {
   cursor: pointer;
 }
 
-.notification-btn {
+.currency-btn {
   padding: 0.5rem;
   background: var(--bg-secondary);
   border: none;
@@ -103,11 +114,11 @@ body {
 .summary-card-top {
   background: var(--accent-primary);
   border-radius: 2rem;
-  padding: 2rem;
+  padding: 1rem;
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+   grid-template-columns: 1fr 1fr; 
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem;
   margin-bottom: 2.5rem;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.02);
 }
@@ -116,17 +127,18 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+    min-width: 0; 
 }
 
 .stat-box {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.4rem;
 }
 
 .stat-indicator {
   width: 4px;
-  height: 24px;
+  height: 18px;
   border-radius: 2px;
 }
 
@@ -137,10 +149,15 @@ body {
 .spent .stat-indicator {
   background: var(--accent-red);
 }
-
+.stat-indicator-savings {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--text-green); /* or any color */
+}
 .stat-label {
-  font-size: 0.875rem;
   font-weight: 600;
+  font-size: 0.7rem;
   color: var(--text-white);
   margin-bottom: 0.25rem;
 }
@@ -150,7 +167,10 @@ body {
   gap: 6px;
 }
 .stat-value {
-  font-size: 1.75rem;
+  font-size: clamp(0.9rem, 3.5vw, 1.75rem); 
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; 
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text-white);
@@ -166,7 +186,22 @@ body {
   justify-content: center;
   opacity: 0.5;
   transition: 0.2s;
+  color: var(--text-white);
 }
+
+.edit-btn-name{
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.5;
+  transition: 0.2s;
+  color: var(--text-black);
+}
+
 
 .edit-btn:hover {
   opacity: 1;
@@ -174,8 +209,8 @@ body {
 }
 
 .chart-side {
-  height: 140px;
-  width: 140px;
+  width: 100%;
+  height: 160px;  
   margin-left: auto;
 }
 
@@ -321,7 +356,7 @@ body {
 /* FAB */
 .fab-container {
   position: fixed;
-  bottom: 110px;
+  bottom: 50px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
@@ -412,6 +447,8 @@ body {
 
 .modal-card {
   width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
   background: white;
   border-radius: 2.5rem 2.5rem 0 0;
   padding: 2.5rem;
@@ -451,12 +488,18 @@ body {
   gap: 1rem;
 }
 
+
 .btn {
   padding: 1rem;
   border-radius: 1.25rem;
   font-weight: 700;
   border: none;
   cursor: pointer;
+  display: flex;
+  align-items: center;  
+  justify-content: center;
+  gap: 0.5rem;       
+  line-height: 1;        
 }
 
 .btn-primary {
@@ -475,6 +518,7 @@ body {
   display: flex;
   gap: 1rem;
   margin-top: 1rem;
+  flex-wrap: wrap; 
 }
 
 .close-btn {
@@ -486,7 +530,9 @@ body {
   color: var(--text-secondary);
   cursor: pointer;
 }
-
+.btn svg {
+  display: block;
+}
 /* Navigation Views */
 .view-container {
   animation: slideIn 0.4s ease-out;
@@ -758,4 +804,14 @@ body {
 
 .mt-1 {
   margin-top: 1rem;
+}
+@media (max-width: 480px) {
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .btn {
+    width: 100%;
+    flex: none;
+  }
 }

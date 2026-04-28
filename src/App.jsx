@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Plus, Trash2, Edit2, Wallet,
   Utensils, Car, ShoppingBag,
   Film, Package, TrendingUp,
   X, Check, Globe, DollarSign,
   Home, Zap, HeartPulse, GraduationCap,
-  PiggyBank, Coffee
+  PiggyBank, Coffee,
+  Banknote,
+  Coins
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell,
@@ -66,6 +68,9 @@ function App() {
   const [userName, setUserName] = useState(() => {
     return localStorage.getItem('userName') || '';
   });
+  const [userAvatar, setUserAvatar] = useState(() => {
+    return localStorage.getItem('userAvatar') || '';
+  });
 
   const [activeTab, setActiveTab] = useState('home'); // home, trending, wallet
 
@@ -76,6 +81,10 @@ function App() {
   useEffect(() => {
     localStorage.setItem('userName', userName);
   }, [userName]);
+
+  useEffect(() => {
+    localStorage.setItem('userAvatar', userAvatar);
+  }, [userAvatar]);
 
   useEffect(() => {
     localStorage.setItem('expenses', JSON.stringify(expenses));
@@ -278,6 +287,8 @@ function App() {
       <Header
         userName={userName}
         setUserName={setUserName}
+        userAvatar={userAvatar}
+        setUserAvatar={setUserAvatar}
         getGreeting={getGreeting}
         setIsChangingCurrency={setIsChangingCurrency}
       />
@@ -290,7 +301,7 @@ function App() {
         </button>
       </div>
 
-      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab}  setIsChangingCurrency={setIsChangingCurrency}/>
 
       {isAdding && (
         <AddExpenseModal
@@ -338,15 +349,52 @@ function App() {
 }
 
 // Components
-const Header = ({ userName, setUserName, getGreeting, setIsChangingCurrency }) => {
+const Header = ({
+  userName,
+  setUserName,
+  userAvatar,
+  setUserAvatar,
+  getGreeting,
+  setIsChangingCurrency
+}) => {
   const [isEditingName, setIsEditingName] = useState(false);
+  const fileInputRef = useRef(null);
   const displayUserName = userName || 'John Smith';
   const initials = displayUserName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setUserAvatar(reader.result?.toString() || '');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   return (
     <div className="mobile-header">
       <div className="user-profile">
-        <div className="avatar" onClick={() => setIsEditingName(true)}>{initials}</div>
+        <button
+          type="button"
+          className="avatar avatar-button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Upload profile photo"
+        >
+          {userAvatar ? (
+            <img src={userAvatar} alt={`${displayUserName} avatar`} className="avatar-image" />
+          ) : (
+            initials
+          )}
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleAvatarUpload}
+          style={{ display: 'none' }}
+        />
         <div>
           <p className="welcome-text">{getGreeting()},</p>
           {isEditingName ? (
@@ -359,13 +407,14 @@ const Header = ({ userName, setUserName, getGreeting, setIsChangingCurrency }) =
               onKeyDown={(e) => e.key === 'Enter' && setIsEditingName(false)}
               placeholder="Your name"
             />
-          ) : (
-            <h2 className="user-name" onClick={() => setIsEditingName(true)}>{displayUserName}</h2>
+          ) : (<div className="user-name-row">
+              <h2 className="user-name" onClick={() => setIsEditingName(true)}>{displayUserName}</h2>
+            </div>
           )}
         </div>
       </div>
-      <button className="notification-btn" onClick={() => setIsChangingCurrency(true)}>
-        <Globe size={20} />
+      <button className="currency-btn" onClick={() => setIsChangingCurrency(true)}>
+        <Coins   size={20} />
       </button>
     </div>
   );
@@ -397,18 +446,17 @@ const SummaryCard = ({ initialBalance, totalSpending, currency, chartData, onEdi
           <p className="stat-label">Spent</p>
           <h3 className="stat-value">{currency.symbol}{totalSpending.toLocaleString()}</h3>
         </div>
-      </div>
+      </div>      
+        {/* Savings */}
 
-      {/* Savings */}
-      <div className="stat-box savings">
-        <div className="stat-indicator-savings"></div>
-        <div className="stat-content">
-          <p className="stat-label">Savings</p>
-          <h6 className="stat-value">
-            {currency.symbol}{currentBalance.toLocaleString()}
-          </h6>
-        </div>
-      </div>
+      <div className="stat-box spent">
+            <div className="stat-indicator-savings"></div>
+            <div>
+              <p className="stat-label">Savings</p>
+              <h3 className="stat-value">{currency.symbol}{currentBalance.toLocaleString()}</h3>
+            </div>
+          </div>
+
     </div>
     <div className="chart-side">
       <ResponsiveContainer width="100%" height="100%">
@@ -565,7 +613,7 @@ const WalletView = ({ initialBalance, setInitialBalance, currency, totalSpending
   </div>
 );
 
-const BottomNav = ({ activeTab, setActiveTab }) => (
+const BottomNav = ({ activeTab, setActiveTab, setIsChangingCurrency }) => (
   <nav className="bottom-nav">
     <button
       className={`nav-item ${activeTab === 'home' ? 'active' : ''}`}
@@ -587,7 +635,7 @@ const BottomNav = ({ activeTab, setActiveTab }) => (
       <Wallet size={24} />
     </button>
     <button className="nav-item">
-      <Globe size={24} />
+      <Coins size={24}  onClick={() => setIsChangingCurrency(true)}/>
     </button>
   </nav>
 );
