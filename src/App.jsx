@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Plus, Trash2, Edit2, Wallet,
-  Utensils, Car, ShoppingBag,
+  Car, ShoppingBag,
   Film, Package, TrendingUp,
-  X, Check, Globe, DollarSign,
+  X, Check,
   Home, Zap, HeartPulse, GraduationCap,
   PiggyBank, Coffee,
-  Banknote,
-  Coins
+  Coins, CalendarDays
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell,
@@ -23,7 +22,30 @@ const CURRENCIES = [
   { code: 'BDT', symbol: '৳', name: 'Bangladeshi Taka' },
 ];
 
-const CATEGORIES = [
+const getMonthKey = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+};
+
+const getDateForMonth = (monthKey) => {
+  const today = new Date();
+  return monthKey === getMonthKey(today)
+    ? `${monthKey}-${String(today.getDate()).padStart(2, '0')}`
+    : `${monthKey}-01`;
+};
+
+const formatMonth = (monthKey) => new Date(`${monthKey}-01T12:00:00`).toLocaleDateString(undefined, {
+  month: 'long',
+  year: 'numeric'
+});
+
+const formatMoney = (value) => Number(value || 0).toLocaleString(undefined, {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2
+});
+
+const BASE_CATEGORIES = [
   { id: 'food', name: 'Food & Drinks', icon: Coffee, color: '#FF6B6B' },
   { id: 'transport', name: 'Transport', icon: Car, color: '#4DABF7' },
   { id: 'shopping', name: 'Shopping', icon: ShoppingBag, color: '#BE4BDB' },
@@ -42,9 +64,12 @@ function App() {
     return saved ? JSON.parse(saved) : [];
   });
 
-  const [initialBalance, setInitialBalance] = useState(() => {
-    const saved = localStorage.getItem('initialBalance');
-    return saved ? parseFloat(saved) : 5000;
+  const [monthlyBudgets, setMonthlyBudgets] = useState(() => {
+    const saved = localStorage.getItem('monthlyBudgets');
+    if (saved) return JSON.parse(saved);
+
+    const legacyBalance = localStorage.getItem('initialBalance');
+    return legacyBalance ? { [getMonthKey()]: parseFloat(legacyBalance) || 0 } : {};
   });
 
   const [currency, setCurrency] = useState(() => {
@@ -52,7 +77,23 @@ function App() {
     return saved ? JSON.parse(saved) : CURRENCIES[0];
   });
 
-  const [isEditingBalance, setIsEditingBalance] = useState(false);
+  const [customCategories, setCustomCategories] = useState(() => {
+    const saved = localStorage.getItem('customCategories');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  const categories = useMemo(() => [
+    ...BASE_CATEGORIES,
+    ...customCategories.map(category => ({ ...category, icon: Package }))
+  ], [customCategories]);
+
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    return localStorage.getItem('onboardingCompleted') !== 'true';
+  });
+  const [onboardingName, setOnboardingName] = useState(() => localStorage.getItem('userName') || '');
+
+  const [isEditingBudget, setIsEditingBudget] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState('');
   const [isChangingCurrency, setIsChangingCurrency] = useState(false);
 
   const [isAdding, setIsAdding] = useState(false);
@@ -75,7 +116,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('home'); // home, trending, wallet
 
   const [selectedMonth, setSelectedMonth] = useState(() => {
-    return new Date().toISOString().slice(0, 7); // YYYY-MM
+    return getMonthKey();
   });
 
   useEffect(() => {
@@ -98,38 +139,43 @@ function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('initialBalance', initialBalance.toString());
-  }, [initialBalance]);
+    localStorage.setItem('monthlyBudgets', JSON.stringify(monthlyBudgets));
+  }, [monthlyBudgets]);
 
   useEffect(() => {
     localStorage.setItem('currency', JSON.stringify(currency));
   }, [currency]);
 
+  useEffect(() => {
+    localStorage.setItem('customCategories', JSON.stringify(customCategories));
+  }, [customCategories]);
+
   const filteredExpenses = useMemo(() => {
     return expenses.filter(exp => exp.date.startsWith(selectedMonth));
   }, [expenses, selectedMonth]);
-
-  const totalSpending = useMemo(() => {
-    return expenses.reduce((sum, exp) => sum + parseFloat(exp.amount || 0), 0);
-  }, [expenses]);
 
   const monthlySpending = useMemo(() => {
     return filteredExpenses.reduce((sum, exp) => sum + parseFloat(exp.amount || 0), 0);
   }, [filteredExpenses]);
 
-  const currentBalance = initialBalance - totalSpending;
+  const monthlyBudget = Number(monthlyBudgets[selectedMonth] || 0);
+  const monthlyRemaining = monthlyBudget - monthlySpending;
 
-  // Assuming initialBalance is total, and we want to see monthly performance
-  // Let's define monthly savings as (Income - Monthly Spending)
-  // Since we don't have monthly income, we can't show "savings" in a traditional way 
-  // unless we treat balance as total pool.
-  // But usually people want to see "Left this month".
-  const monthlySavings = useMemo(() => {
-    // If we had a monthly budget/income, it would be better.
-    // For now, let's just show (InitialBalance/12 - monthlySpending) or similar?
-    // Actually, let's just show the balance and the monthly total.
-    return Math.max(0, (initialBalance / 12) - monthlySpending);
-  }, [initialBalance, monthlySpending]);
+  const monthHistory = useMemo(() => {
+    const months = new Set([
+      ...Object.keys(monthlyBudgets),
+      ...expenses.map(exp => exp.date.slice(0, 7)),
+      selectedMonth
+    ]);
+
+    return [...months].sort((a, b) => b.localeCompare(a)).map(month => {
+      const spent = expenses
+        .filter(exp => exp.date.startsWith(month))
+        .reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
+      const budget = Number(monthlyBudgets[month] || 0);
+      return { month, budget, spent, remaining: budget - spent };
+    });
+  }, [expenses, monthlyBudgets, selectedMonth]);
 
   // const chartData = useMemo(() => {
   //   return CATEGORIES.map(cat => {
@@ -146,7 +192,7 @@ function App() {
       0
     );
 
-    return CATEGORIES.map(cat => {
+    return categories.map(cat => {
       const value = filteredExpenses
         .filter(exp => exp.category === cat.id)
         .reduce((sum, exp) => sum + parseFloat(exp.amount || 0), 0);
@@ -160,31 +206,7 @@ function App() {
         color: cat.color
       };
     }).filter(cat => cat.value > 0);
-  }, [filteredExpenses]);
-
-  const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percentage }) => {
-    if (percentage < 5) return null;
-
-    const RADIAN = Math.PI / 180;
-    const radius = innerRadius + (outerRadius - innerRadius) * 0.6;
-
-    const x = cx + radius * Math.cos(-midAngle * RADIAN);
-    const y = cy + radius * Math.sin(-midAngle * RADIAN);
-
-    return (
-      <text
-        x={x}
-        y={y}
-        fill="#fff"
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={12}
-        fontWeight="600"
-      >
-        {`${percentage.toFixed(0)}%`}
-      </text>
-    );
-  };
+  }, [filteredExpenses, categories]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -216,6 +238,49 @@ function App() {
 
   const deleteExpense = (id) => {
     setExpenses(expenses.filter(exp => exp.id !== id));
+    cancelForm();
+  };
+
+  const openBudgetEditor = () => {
+    setBudgetDraft(monthlyBudget ? String(monthlyBudget) : '');
+    setIsEditingBudget(true);
+  };
+
+  const saveBudget = () => {
+    const value = Math.max(0, Number(budgetDraft) || 0);
+    setMonthlyBudgets(current => ({ ...current, [selectedMonth]: value }));
+    setIsEditingBudget(false);
+  };
+
+  const openAddExpense = () => {
+    setEditingId(null);
+    setFormData({ title: '', amount: '', category: 'other', date: getDateForMonth(selectedMonth) });
+    setIsAdding(true);
+  };
+
+  const addCustomCategory = (name) => {
+    const cleanName = name.trim();
+    if (!cleanName) return null;
+
+    const existing = categories.find(category => category.name.toLowerCase() === cleanName.toLowerCase());
+    if (existing) return existing.id;
+
+    const id = `custom-${Date.now()}`;
+    setCustomCategories(current => [...current, {
+      id,
+      name: cleanName,
+      color: '#64748b'
+    }]);
+    return id;
+  };
+
+  const completeOnboarding = (event) => {
+    event.preventDefault();
+    const cleanName = onboardingName.trim();
+    if (!cleanName) return;
+    setUserName(cleanName);
+    localStorage.setItem('onboardingCompleted', 'true');
+    setShowOnboarding(false);
   };
 
   const cancelForm = () => {
@@ -234,33 +299,40 @@ function App() {
   const renderContent = () => {
     switch (activeTab) {
       case 'trending':
-        return <TrendingView filteredExpenses={filteredExpenses} currency={currency} />;
+        return <TrendingView
+          filteredExpenses={filteredExpenses}
+          currency={currency}
+          selectedMonth={selectedMonth}
+          setSelectedMonth={setSelectedMonth}
+          categories={categories}
+        />;
       case 'wallet':
         return <WalletView
-          initialBalance={initialBalance}
-          setInitialBalance={setInitialBalance}
           currency={currency}
-          totalSpending={totalSpending}
-          currentBalance={currentBalance}
+          selectedMonth={selectedMonth}
+          setSelectedMonth={setSelectedMonth}
+          monthlyBudget={monthlyBudget}
+          monthlySpending={monthlySpending}
+          monthlyRemaining={monthlyRemaining}
+          monthHistory={monthHistory}
+          onEditBudget={openBudgetEditor}
         />;
       default:
         return (
           <>
+            <MonthSelector selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} />
             <SummaryCard
-              initialBalance={initialBalance}
-              totalSpending={totalSpending}
+              monthlyBudget={monthlyBudget}
+              monthlySpending={monthlySpending}
               currency={currency}
               chartData={chartData}
-              renderCustomLabel={renderCustomLabel}
-              onEditBalance={() => setIsEditingBalance(true)}
-              currentBalance={currentBalance}
+              onEditBudget={openBudgetEditor}
+              monthlyRemaining={monthlyRemaining}
             />
             <TransactionSection
-              selectedMonth={selectedMonth}
-              setSelectedMonth={setSelectedMonth}
               filteredExpenses={filteredExpenses}
               currency={currency}
-              CATEGORIES={CATEGORIES}
+              categories={categories}
               handleEdit={handleEdit}
             />
           </>
@@ -295,8 +367,18 @@ function App() {
 
       {renderContent()}
 
+      {showOnboarding && (
+        <OnboardingModal
+          name={onboardingName}
+          setName={setOnboardingName}
+          currency={currency}
+          setCurrency={setCurrency}
+          onComplete={completeOnboarding}
+        />
+      )}
+
       <div className="fab-container">
-        <button className="fab-btn" onClick={() => setIsAdding(true)}>
+        <button className="fab-btn" onClick={openAddExpense} aria-label="Add expense">
           <Plus size={32} />
         </button>
       </div>
@@ -311,26 +393,31 @@ function App() {
           handleSubmit={handleSubmit}
           cancelForm={cancelForm}
           currency={currency}
-          CATEGORIES={CATEGORIES}
+          categories={categories}
+          deleteExpense={deleteExpense}
+          addCustomCategory={addCustomCategory}
         />
       )}
 
-      {isEditingBalance && (
-        <div className="modal-overlay">
-          <div className="card modal-card small">
-            <h2 className="modal-title">Set Initial Balance</h2>
+      {isEditingBudget && (
+        <div className="modal-overlay" onClick={() => setIsEditingBudget(false)}>
+          <div className="card modal-card small" onClick={(event) => event.stopPropagation()}>
+            <h2 className="modal-title">Set {formatMonth(selectedMonth)} budget</h2>
             <p className="modal-desc">
-              Enter your starting account balance. We'll subtract your expenses from this.
+              This budget applies only to this month. Other months keep their own amounts.
             </p>
             <div className="form-group">
               <input
-                type="number" className="input"
-                value={initialBalance}
-                onChange={(e) => setInitialBalance(parseFloat(e.target.value) || 0)}
+                autoFocus
+                type="number" min="0" step="0.01" className="input"
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && saveBudget()}
+                placeholder="0.00"
               />
             </div>
-            <button className="btn btn-primary full-width" onClick={() => setIsEditingBalance(false)}>
-              Save Balance
+            <button className="btn btn-primary full-width" onClick={saveBudget}>
+              Save monthly budget
             </button>
           </div>
         </div>
@@ -349,6 +436,54 @@ function App() {
 }
 
 // Components
+const OnboardingModal = ({ name, setName, currency, setCurrency, onComplete }) => (
+  <div className="modal-overlay onboarding-overlay">
+    <div className="card modal-card onboarding-card">
+      <div className="onboarding-icon">
+        <Wallet size={30} />
+      </div>
+      <p className="onboarding-eyebrow">Welcome</p>
+      <h2 className="modal-title">Let’s set up your tracker</h2>
+      <p className="onboarding-copy">Tell us what to call you and choose the currency you use most.</p>
+
+      <form onSubmit={onComplete}>
+        <div className="form-group">
+          <label htmlFor="onboarding-name">Your name</label>
+          <input
+            id="onboarding-name"
+            className="input"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Enter your name"
+            autoComplete="name"
+            autoFocus
+            required
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="onboarding-currency">Currency</label>
+          <select
+            id="onboarding-currency"
+            className="input select-input"
+            value={currency.code}
+            onChange={(event) => {
+              const selected = CURRENCIES.find(item => item.code === event.target.value);
+              if (selected) setCurrency(selected);
+            }}
+          >
+            {CURRENCIES.map(item => (
+              <option key={item.code} value={item.code}>
+                {item.symbol} — {item.name} ({item.code})
+              </option>
+            ))}
+          </select>
+        </div>
+        <button className="btn btn-primary full-width" type="submit">Start tracking</button>
+      </form>
+    </div>
+  </div>
+);
+
 const Header = ({
   userName,
   setUserName,
@@ -420,21 +555,37 @@ const Header = ({
   );
 };
 
-const SummaryCard = ({ initialBalance, totalSpending, currency, chartData, onEditBalance, currentBalance }) => (
+const MonthSelector = ({ selectedMonth, setSelectedMonth }) => (
+  <div className="month-selector-bar" aria-label="Selected month">
+    <div className="month-selector-label">
+      <CalendarDays size={18} />
+      <span>Month</span>
+    </div>
+    <input
+      type="month"
+      className="month-picker-inline"
+      value={selectedMonth}
+      onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+      aria-label="Choose month"
+    />
+  </div>
+);
+
+const SummaryCard = ({ monthlyBudget, monthlySpending, currency, chartData, onEditBudget, monthlyRemaining }) => (
   <div className="summary-card-top">
     <div className="stats-group">
       <div className="stat-box income">
         <div className="stat-indicator"></div>
 
         <div className="stat-content">
-          <p className="stat-label">Income</p>
+          <p className="stat-label">Monthly budget</p>
 
           <div className="stat-value-row">
             <h3 className="stat-value">
-              {currency.symbol}{initialBalance.toLocaleString()}
+              {currency.symbol}{formatMoney(monthlyBudget)}
             </h3>
 
-            <button className="edit-btn" onClick={onEditBalance}>
+            <button className="edit-btn" onClick={onEditBudget} aria-label="Edit monthly budget">
               <Edit2 size={14} />
             </button>
           </div>
@@ -444,7 +595,7 @@ const SummaryCard = ({ initialBalance, totalSpending, currency, chartData, onEdi
         <div className="stat-indicator"></div>
         <div>
           <p className="stat-label">Spent</p>
-          <h3 className="stat-value">{currency.symbol}{totalSpending.toLocaleString()}</h3>
+          <h3 className="stat-value">{currency.symbol}{formatMoney(monthlySpending)}</h3>
         </div>
       </div>      
         {/* Savings */}
@@ -452,8 +603,10 @@ const SummaryCard = ({ initialBalance, totalSpending, currency, chartData, onEdi
       <div className="stat-box spent">
             <div className="stat-indicator-savings"></div>
             <div>
-              <p className="stat-label">Savings</p>
-              <h3 className="stat-value">{currency.symbol}{currentBalance.toLocaleString()}</h3>
+              <p className="stat-label">{monthlyRemaining < 0 ? 'Over budget' : 'Remaining'}</p>
+              <h3 className={`stat-value ${monthlyRemaining < 0 ? 'negative' : ''}`}>
+                {monthlyRemaining < 0 ? '-' : ''}{currency.symbol}{formatMoney(Math.abs(monthlyRemaining))}
+              </h3>
             </div>
           </div>
 
@@ -469,7 +622,6 @@ const SummaryCard = ({ initialBalance, totalSpending, currency, chartData, onEdi
             dataKey="value"
             stroke="none"
             labelLine={false}
-          // label={renderCustomLabel}
           >
             {chartData.length > 0 ? chartData.map((entry, index) => (
               <Cell key={`cell-${index}`} fill={entry.color} />
@@ -488,7 +640,7 @@ const SummaryCard = ({ initialBalance, totalSpending, currency, chartData, onEdi
   </div>
 );
 
-const TransactionSection = ({ selectedMonth, setSelectedMonth, filteredExpenses, currency, CATEGORIES, handleEdit }) => (
+const TransactionSection = ({ filteredExpenses, currency, categories, handleEdit }) => (
   <>
     {/* <div className="section-header">
       <h2 className="section-title">Recent transactions</h2>
@@ -498,23 +650,15 @@ const TransactionSection = ({ selectedMonth, setSelectedMonth, filteredExpenses,
     </div> */}
 
     <div className="transactions-container">
-      <div className="month-selector-bar">
-        <input
-          type="month"
-          className="month-picker-inline"
-          value={selectedMonth}
-          onChange={(e) => setSelectedMonth(e.target.value)}
-        />
-      </div>
-
+      <h2 className="transactions-title">Transactions</h2>
       <div className="expense-list-modern">
         {filteredExpenses.length === 0 ? (
           <div className="empty-state-modern">
             <p>No transactions this month</p>
           </div>
         ) : (
-          filteredExpenses.sort((a, b) => new Date(b.date) - new Date(a.date)).map(exp => {
-            const category = CATEGORIES.find(c => c.id === exp.category) || CATEGORIES[4];
+          [...filteredExpenses].sort((a, b) => new Date(b.date) - new Date(a.date)).map(exp => {
+            const category = categories.find(c => c.id === exp.category) || BASE_CATEGORIES[9];
             const Icon = category.icon;
             return (
               <div key={exp.id} className="transaction-item-modern" onClick={() => handleEdit(exp)}>
@@ -540,9 +684,9 @@ const TransactionSection = ({ selectedMonth, setSelectedMonth, filteredExpenses,
   </>
 );
 
-const TrendingView = ({ filteredExpenses, currency }) => {
+const TrendingView = ({ filteredExpenses, currency, selectedMonth, setSelectedMonth, categories }) => {
   const total = filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-  const catSpending = CATEGORIES.map(cat => {
+  const catSpending = categories.map(cat => {
     const value = filteredExpenses
       .filter(exp => exp.category === cat.id)
       .reduce((sum, exp) => sum + exp.amount, 0);
@@ -553,6 +697,7 @@ const TrendingView = ({ filteredExpenses, currency }) => {
   return (
     <div className="view-container">
       <h2 className="view-title">Spending Analytics</h2>
+      <MonthSelector selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} />
       <div className="analytics-card">
         {catSpending.length > 0 ? catSpending.map(cat => (
           <div key={cat.id} className="analytics-item">
@@ -581,33 +726,51 @@ const TrendingView = ({ filteredExpenses, currency }) => {
   );
 };
 
-const WalletView = ({ initialBalance, setInitialBalance, currency, totalSpending, currentBalance }) => (
+const WalletView = ({
+  currency,
+  selectedMonth,
+  setSelectedMonth,
+  monthlyBudget,
+  monthlySpending,
+  monthlyRemaining,
+  monthHistory,
+  onEditBudget
+}) => (
   <div className="view-container">
-    <h2 className="view-title">My Wallet</h2>
+    <h2 className="view-title">Budget History</h2>
+    <MonthSelector selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} />
     <div className="wallet-card-premium">
       <div className="wallet-main">
-        <p className="wallet-label">Total Balance</p>
-        <h2 className="wallet-balance">{currency.symbol}{currentBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}</h2>
+        <p className="wallet-label">{monthlyRemaining < 0 ? 'Over budget' : 'Remaining this month'}</p>
+        <h2 className={`wallet-balance ${monthlyRemaining < 0 ? 'negative' : ''}`}>
+          {monthlyRemaining < 0 ? '-' : ''}{currency.symbol}{formatMoney(Math.abs(monthlyRemaining))}
+        </h2>
       </div>
       <div className="wallet-footer">
-        <p>Total Monthly Income: {currency.symbol}{initialBalance.toLocaleString()}</p>
+        <p>Budget: {currency.symbol}{formatMoney(monthlyBudget)}</p>
+        <p>Spent: {currency.symbol}{formatMoney(monthlySpending)}</p>
       </div>
+      <button className="wallet-edit-btn" onClick={onEditBudget}>Edit this month’s budget</button>
     </div>
 
-    <div className="wallet-settings">
-      <h3 className="settings-title">Balance Settings</h3>
-      <div className="settings-card">
-        <label>Update Monthly Income</label>
-        <div className="input-group-modern">
-          <span className="input-prefix">{currency.symbol}</span>
-          <input
-            type="number"
-            className="input-modern"
-            value={initialBalance}
-            onChange={(e) => setInitialBalance(parseFloat(e.target.value) || 0)}
-          />
-        </div>
-        <p className="settings-info">This will update your starting balance for all calculations.</p>
+    <div className="history-section">
+      <h3 className="settings-title">All months</h3>
+      <div className="history-list">
+        {monthHistory.map(item => (
+          <button
+            key={item.month}
+            className={`history-item ${item.month === selectedMonth ? 'active' : ''}`}
+            onClick={() => setSelectedMonth(item.month)}
+          >
+            <div>
+              <strong>{formatMonth(item.month)}</strong>
+              <span>{currency.symbol}{formatMoney(item.spent)} spent of {currency.symbol}{formatMoney(item.budget)}</span>
+            </div>
+            <span className={item.remaining < 0 ? 'history-negative' : 'history-positive'}>
+              {item.remaining < 0 ? '-' : '+'}{currency.symbol}{formatMoney(Math.abs(item.remaining))}
+            </span>
+          </button>
+        ))}
       </div>
     </div>
   </div>
@@ -618,12 +781,14 @@ const BottomNav = ({ activeTab, setActiveTab, setIsChangingCurrency }) => (
     <button
       className={`nav-item ${activeTab === 'home' ? 'active' : ''}`}
       onClick={() => setActiveTab('home')}
+      aria-label="Home"
     >
       <Home size={24} />
     </button>
     <button
       className={`nav-item ${activeTab === 'trending' ? 'active' : ''}`}
       onClick={() => setActiveTab('trending')}
+      aria-label="Analytics"
     >
       <TrendingUp size={24} />
     </button>
@@ -631,18 +796,41 @@ const BottomNav = ({ activeTab, setActiveTab, setIsChangingCurrency }) => (
     <button
       className={`nav-item ${activeTab === 'wallet' ? 'active' : ''}`}
       onClick={() => setActiveTab('wallet')}
+      aria-label="Budget history"
     >
       <Wallet size={24} />
     </button>
-    <button className="nav-item">
-      <Coins size={24}  onClick={() => setIsChangingCurrency(true)}/>
+    <button className="nav-item" onClick={() => setIsChangingCurrency(true)} aria-label="Change currency">
+      <Coins size={24} />
     </button>
   </nav>
 );
 
-const AddExpenseModal = ({ editingId, formData, setFormData, handleSubmit, cancelForm, currency, CATEGORIES }) => (
-  <div className="modal-overlay">
-    <div className="card modal-card">
+const AddExpenseModal = ({
+  editingId,
+  formData,
+  setFormData,
+  handleSubmit,
+  cancelForm,
+  currency,
+  categories,
+  deleteExpense,
+  addCustomCategory
+}) => {
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+
+  const saveNewCategory = () => {
+    const id = addCustomCategory(newCategoryName);
+    if (!id) return;
+    setFormData({ ...formData, category: id });
+    setNewCategoryName('');
+    setIsAddingCategory(false);
+  };
+
+  return (
+  <div className="modal-overlay" onClick={cancelForm}>
+    <div className="card modal-card" onClick={(event) => event.stopPropagation()}>
       <button className="close-btn" onClick={cancelForm}>
         <X size={20} />
       </button>
@@ -683,12 +871,37 @@ const AddExpenseModal = ({ editingId, formData, setFormData, handleSubmit, cance
           <select
             className="input select-input"
             value={formData.category}
-            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+            onChange={(e) => {
+              if (e.target.value === '__add_category__') {
+                setIsAddingCategory(true);
+                return;
+              }
+              setFormData({ ...formData, category: e.target.value });
+            }}
           >
-            {CATEGORIES.map(cat => (
+            {categories.map(cat => (
               <option key={cat.id} value={cat.id}>{cat.name}</option>
             ))}
+            <option value="__add_category__">+ Add new category</option>
           </select>
+          {isAddingCategory && (
+            <div className="new-category-row">
+              <input
+                className="input"
+                value={newCategoryName}
+                onChange={(event) => setNewCategoryName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    saveNewCategory();
+                  }
+                }}
+                placeholder="Category name"
+                autoFocus
+              />
+              <button type="button" className="btn btn-primary" onClick={saveNewCategory}>Add</button>
+            </div>
+          )}
         </div>
         <div className="form-actions">
           <button type="button" className="btn btn-ghost" onClick={cancelForm}>Cancel</button>
@@ -696,10 +909,16 @@ const AddExpenseModal = ({ editingId, formData, setFormData, handleSubmit, cance
             {editingId ? <><Check size={20} /> Update</> : <><Plus size={20} /> Add Expense</>}
           </button>
         </div>
+        {editingId && (
+          <button type="button" className="delete-expense-btn" onClick={() => deleteExpense(editingId)}>
+            <Trash2 size={18} /> Delete expense
+          </button>
+        )}
       </form>
     </div>
   </div>
-);
+  );
+};
 
 const CurrencyModal = ({ CURRENCIES, currency, setCurrency, setIsChangingCurrency }) => {
   const getCurrencyColor = (code) => {
